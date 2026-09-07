@@ -28,4 +28,3 @@ Bridgetown.initializer :"bridgetown-html-to-markdown" do |config, **options|
   end
   config.builder(BridgetownHtmlToMarkdown::Builder) if config.respond_to?(:builder)
 end
-

@@ -14,7 +14,8 @@ class TestBridgetownHtmlToMarkdown < Minitest::Test
 
   def test_destination_md_path
     assert_equal "output/index.md", @builder.destination_md_path("output/index.html")
-    assert_equal "output/categories/paints/index.md", @builder.destination_md_path("output/categories/paints/index.html")
+    assert_equal "output/categories/paints/index.md",
+                 @builder.destination_md_path("output/categories/paints/index.html")
   end
 
   def test_destination_md_paths_for_root_and_nested
@@ -74,7 +75,7 @@ class TestBridgetownHtmlToMarkdown < Minitest::Test
 
     markdown = @builder.convert_string(html)
 
-    refute_match(/data:image\/svg\+xml/, markdown)
+    refute_match(%r{data:image/svg\+xml}, markdown)
     refute_match(/!\[SVG Image\]/, markdown)
     assert_match(/Instagram/, markdown)
     assert_match(/Fascination Works/, markdown)
@@ -211,7 +212,7 @@ class TestBridgetownHtmlToMarkdown < Minitest::Test
     html = '<section class="stock-search"><table><tr><td>Loading...</td></tr></table></section>'
     options = {
       replacements: {
-        /<section class="stock-search">.*?<\/section>/m => "<p>See products.json for full data.</p>"
+        %r{<section class="stock-search">.*?</section>}m => "<p>See products.json for full data.</p>"
       }
     }
     cleaned = @builder.clean_html(html, options: options)

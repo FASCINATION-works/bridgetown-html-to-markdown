@@ -50,9 +50,7 @@ module BridgetownHtmlToMarkdown
 
       md_paths
     rescue StandardError => e
-      if Bridgetown.respond_to?(:logger)
-        Bridgetown.logger.error("HtmlToMarkdown:", "Failed to convert #{html_path}: #{e.message}")
-      end
+      Bridgetown.logger.error("HtmlToMarkdown:", "Failed to convert #{html_path}: #{e.message}") if Bridgetown.respond_to?(:logger)
       nil
     end
 
@@ -60,11 +58,11 @@ module BridgetownHtmlToMarkdown
       cleaned_html = clean_html(html, options: options)
 
       result = if defined?(HtmlToMarkdown::ConversionOptions) && converter == HtmlToMarkdown
-        conv_opts = HtmlToMarkdown::ConversionOptions.new(strip_tags: ["svg"])
-        converter.convert(cleaned_html, conv_opts)
-      else
-        converter.convert(cleaned_html)
-      end
+                 conv_opts = HtmlToMarkdown::ConversionOptions.new(strip_tags: ["svg"])
+                 converter.convert(cleaned_html, conv_opts)
+               else
+                 converter.convert(cleaned_html)
+               end
 
       result.respond_to?(:content) ? result.content : result.to_s
     end
@@ -76,16 +74,16 @@ module BridgetownHtmlToMarkdown
       replacements = options[:replacements] || {}
       replacements.each do |target, replacement|
         pattern = if target.is_a?(Regexp)
-          target
-        elsif target.is_a?(String) && target =~ /\A\(\?([a-z-]*):(.*)\)\z/m
-          flags = 0
-          active_flags = Regexp.last_match(1).split("-").first || ""
-          flags |= Regexp::MULTILINE if active_flags.include?("m")
-          flags |= Regexp::IGNORECASE if active_flags.include?("i")
-          Regexp.new(Regexp.last_match(2), flags)
-        else
-          target
-        end
+                    target
+                  elsif target.is_a?(String) && target =~ /\A\(\?([a-z-]*):(.*)\)\z/m
+                    flags = 0
+                    active_flags = Regexp.last_match(1).split("-").first || ""
+                    flags |= Regexp::MULTILINE if active_flags.include?("m")
+                    flags |= Regexp::IGNORECASE if active_flags.include?("i")
+                    Regexp.new(Regexp.last_match(2), flags)
+                  else
+                    target
+                  end
 
         cleaned = cleaned.gsub(pattern, replacement)
       end
@@ -97,20 +95,16 @@ module BridgetownHtmlToMarkdown
       end
 
       # Extract or strip SVGs if enabled (default true)
-      if options.fetch(:extract_svg_labels, true)
-        cleaned = extract_or_strip_svgs(cleaned)
-      end
+      cleaned = extract_or_strip_svgs(cleaned) if options.fetch(:extract_svg_labels, true)
 
       # Clean spacing between adjacent tags if enabled (default true)
-      if options.fetch(:clean_spacing, true)
-        cleaned = clean_spacing(cleaned)
-      end
+      cleaned = clean_spacing(cleaned) if options.fetch(:clean_spacing, true)
 
       cleaned
     end
 
     def clean_dialogs(html, preserve_selectors: [])
-      html.to_s.gsub(/<dialog\b([^>]*?)>(.*?)<\/dialog>/mi) do |match|
+      html.to_s.gsub(%r{<dialog\b([^>]*?)>(.*?)</dialog>}mi) do |match|
         attrs = Regexp.last_match(1) || ""
         preserved = preserve_selectors.any? do |sel|
           if sel.start_with?("#")
@@ -128,9 +122,9 @@ module BridgetownHtmlToMarkdown
 
     def clean_spacing(html)
       # Ensure whitespace between adjacent inline formatting tags
-      cleaned = html.to_s.gsub(/(<\/(?:strong|b|em|i|small)>)\s*(<(?:strong|b|em|i|small)>)/i, '\1 \2')
+      cleaned = html.to_s.gsub(%r{(</(?:strong|b|em|i|small)>)\s*(<(?:strong|b|em|i|small)>)}i, '\1 \2')
       # Ensure line break between adjacent anchor tags in navigation/headers
-      cleaned.gsub(/(<\/a>)\s*(<a\b)/i, "\\1<br>\\2")
+      cleaned.gsub(%r{(</a>)\s*(<a\b)}i, "\\1<br>\\2")
     end
 
     def excluded_file?(html_path, dest_dir: nil, options: {})
@@ -156,7 +150,7 @@ module BridgetownHtmlToMarkdown
     end
 
     def extract_or_strip_svgs(html)
-      html.to_s.gsub(/<svg\b([^>]*?)(?:\/>|>(.*?)<\/svg>)/mi) do
+      html.to_s.gsub(%r{<svg\b([^>]*?)(?:/>|>(.*?)</svg>)}mi) do
         attrs = Regexp.last_match(1) || ""
         inner = Regexp.last_match(2) || ""
 
@@ -164,7 +158,7 @@ module BridgetownHtmlToMarkdown
           ""
         elsif attrs =~ /\b(?:aria-label|alt)\s*=\s*["']([^"']+)["']/i
           " #{::Regexp.last_match(1).strip} "
-        elsif inner =~ /<title\b[^>]*>(.*?)<\/title>/mi
+        elsif inner =~ %r{<title\b[^>]*>(.*?)</title>}mi
           " #{::Regexp.last_match(1).strip} "
         else
           ""
@@ -179,10 +173,10 @@ module BridgetownHtmlToMarkdown
       if File.basename(html_path) == "index.html"
         dir = File.dirname(html_path)
         is_root = if dest_dir
-          File.expand_path(dir) == File.expand_path(dest_dir)
-        else
-          [".", "/", ""].include?(dir)
-        end
+                    File.expand_path(dir) == File.expand_path(dest_dir)
+                  else
+                    [".", "/", ""].include?(dir)
+                  end
 
         paths << "#{dir}.md" unless is_root
       end

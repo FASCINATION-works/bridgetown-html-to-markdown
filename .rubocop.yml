@@ -1,8 +1,24 @@
 AllCops:
   TargetRubyVersion: 3.2
+  SuggestExtensions: false
 
 Style/StringLiterals:
   EnforcedStyle: double_quotes
 
 Style/StringLiteralsInInterpolation:
   EnforcedStyle: double_quotes
+
+Naming/FileName:
+  Exclude:
+    - "lib/bridgetown-html-to-markdown.rb"
+
+Style/Documentation:
+  Enabled: false
+
+Layout/LineLength:
+  Max: 140
+
+Metrics:
+  Exclude:
+    - "test/**/*"
+    - "lib/bridgetown-html-to-markdown/builder.rb"
