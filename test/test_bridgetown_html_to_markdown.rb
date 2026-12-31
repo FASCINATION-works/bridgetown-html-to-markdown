@@ -182,10 +182,68 @@ class TestBridgetownHtmlToMarkdown < Minitest::Test
     refute_includes cleaned, 'class="lightbox"'
   end
 
+  def test_strip_aria_hidden_removes_element_and_contents
+    html = '<div class="review"><span class="avatar" aria-hidden="true">ES</span><p>Great work</p></div>'
+    cleaned = @builder.strip_aria_hidden(html)
+    assert_equal '<div class="review"><p>Great work</p></div>', cleaned
+  end
+
+  def test_strip_aria_hidden_handles_nested_same_tag
+    html = "<div aria-hidden='true'><div>Inner</div><div>More</div></div><p>Kept</p>"
+    cleaned = @builder.strip_aria_hidden(html)
+    assert_equal "<p>Kept</p>", cleaned
+  end
+
+  def test_strip_aria_hidden_handles_void_and_self_closing
+    html = '<p><img src="a.png" aria-hidden="true">Text<svg aria-hidden="true" /></p>'
+    cleaned = @builder.strip_aria_hidden(html)
+    assert_equal "<p>Text</p>", cleaned
+  end
+
+  def test_strip_aria_hidden_keeps_aria_hidden_false
+    html = '<span aria-hidden="false">Visible</span>'
+    assert_equal html, @builder.strip_aria_hidden(html)
+  end
+
+  def test_strip_aria_hidden_keeps_content_when_unbalanced
+    html = '<span aria-hidden="true">Broken<p>Kept</p>'
+    assert_equal "Broken<p>Kept</p>", @builder.strip_aria_hidden(html)
+  end
+
+  def test_clean_html_can_disable_strip_aria_hidden
+    html = '<span aria-hidden="true">ES</span>'
+    assert_equal html, @builder.clean_html(html, options: { strip_aria_hidden: false })
+    assert_equal "", @builder.clean_html(html)
+  end
+
   def test_clean_spacing_separates_inline_tags
     html = "<figcaption><strong>Welcome</strong><small>The Shop</small></figcaption>"
     cleaned = @builder.clean_spacing(html)
     assert_equal "<figcaption><strong>Welcome</strong> <small>The Shop</small></figcaption>", cleaned
+  end
+
+  def test_clean_spacing_separates_inline_element_and_link
+    html = '<p><span>On Yelp</span><a href="/more">Read more</a></p>'
+    cleaned = @builder.clean_spacing(html)
+    assert_equal '<p><span>On Yelp</span> <a href="/more">Read more</a></p>', cleaned
+  end
+
+  YELP_EMBED_HTML = '<span class="yelp-review" data-review-id="abc" data-hostname="www.yelp.com">' \
+                    'Read <a href="https://www.yelp.com/user_details?userid=u1">Mason W.</a>’s ' \
+                    '<a href="https://www.yelp.com/biz/pelle?hrid=abc">review</a> of ' \
+                    '<a href="https://www.yelp.com/biz/b1">Pelle Construction</a> on ' \
+                    '<a href="https://www.yelp.com">Yelp</a></span>'
+
+  def test_readme_yelp_replacement_example
+    replacements = {
+      %r{<span class="yelp-review" data-review-id[^>]*>.*?<a\b[^>]*>(.*?)</a>.*?<a href="([^"]*hrid=[^"]*)".*?</span>}m =>
+        '<span><a href="\2">\1’s review on Yelp</a></span>'
+    }
+    html = %(<div class="review">#{YELP_EMBED_HTML}<a href="https://www.yelp.com/biz/pelle?hrid=abc">Read more on Yelp</a></div>)
+    markdown = @builder.convert_string(html, options: { replacements: replacements })
+
+    assert_equal "[Mason W.’s review on Yelp](https://www.yelp.com/biz/pelle?hrid=abc) " \
+                 "[Read more on Yelp](https://www.yelp.com/biz/pelle?hrid=abc)", markdown.strip
   end
 
   def test_clean_spacing_separates_adjacent_links
@@ -217,6 +275,55 @@ class TestBridgetownHtmlToMarkdown < Minitest::Test
     }
     cleaned = @builder.clean_html(html, options: options)
     assert_equal "<p>See products.json for full data.</p>", cleaned
+  end
+
+  def test_redirect_page_detection
+    assert @builder.redirect_page?('<head><meta http-equiv="refresh" content="0; url=/contact/"></head>')
+    assert @builder.redirect_page?("<META content='0;url=/x/' HTTP-EQUIV='Refresh'>")
+    refute @builder.redirect_page?('<head><meta charset="utf-8"></head><p>Redirecting soon</p>')
+  end
+
+  def test_convert_html_file_skips_redirect_pages
+    Dir.mktmpdir do |dir|
+      html_file = File.join(dir, "old.html")
+      File.write(html_file, '<meta http-equiv="refresh" content="0; url=/contact/"><p>Redirecting to /contact/</p>')
+
+      assert_equal [], @builder.convert_html_file(html_file, dest_dir: dir)
+      refute File.exist?(File.join(dir, "old.md"))
+
+      @builder.convert_html_file(html_file, dest_dir: dir, options: { skip_redirects: false })
+      assert File.exist?(File.join(dir, "old.md"))
+    end
+  end
+
+  def test_copy_files_copies_to_single_and_multiple_targets
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "llms.txt"), "# Site\n\n> Summary")
+
+      copied = @builder.copy_files(dir, { "llms.txt" => ["agents.md", "docs/AGENTS.md"] })
+
+      assert_equal [File.join(dir, "agents.md"), File.join(dir, "docs/AGENTS.md")], copied
+      assert_equal "# Site\n\n> Summary", File.read(File.join(dir, "agents.md"))
+      assert_equal "# Site\n\n> Summary", File.read(File.join(dir, "docs/AGENTS.md"))
+    end
+  end
+
+  def test_copy_files_skips_missing_source
+    Dir.mktmpdir do |dir|
+      assert_equal [], @builder.copy_files(dir, { "llms.txt" => "agents.md" })
+      refute File.exist?(File.join(dir, "agents.md"))
+    end
+  end
+
+  def test_convert_site_html_copies_files
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "llms.txt"), "# Site")
+
+      mock_site = Struct.new(:dest, :config).new(dir, { html_to_markdown: { copy_files: { "llms.txt" => "agents.md" } } })
+      @builder.convert_site_html(mock_site)
+
+      assert_equal "# Site", File.read(File.join(dir, "agents.md"))
+    end
   end
 
   def test_convert_site_html_skips_excluded_files
